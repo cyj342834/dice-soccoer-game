@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>다이스 사커 - 보드게임 축구</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Jua&display=swap');
+
+        body {
+            font-family: 'Jua', sans-serif;
+            background-color: #87CEEB; /* 하늘색 배경 */
+            margin: 0;
+            user-select: none;
+            overflow: hidden;
+        }
+
+        /* 보드게임 판 (잔디 패턴) */
+        .board-container {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            grid-template-rows: repeat(5, 1fr);
+            gap: 2px;
+            background-color: #ffffff;
+            border: 8px solid #4a3b32;
+            border-radius: 12px;
+            width: 800px;
+            height: 500px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+        }
+
+        .cell {
+            background-color: #4CAF50; /* 기본 잔디 */
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.5rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .cell:nth-child(even) {
+            background-color: #45a049; /* 교차 잔디 */
+        }
+
+        /* 하이라이트 효과 */
+        .cell.highlight-move {
+            background-color: #ffeb3b !important;
+            box-shadow: inset 0 0 15px rgba(255, 200, 0, 0.8);
+        }
+        .cell.highlight-tackle {
+            background-color: #ff5722 !important;
+            box-shadow: inset 0 0 15px rgba(255, 0, 0, 0.8);
+        }
+        .cell.highlight-pass {
+            background-color: #03a9f4 !important;
+            box-shadow: inset 0 0 15px rgba(3, 169, 244, 0.8);
+        }
+        .cell.highlight-shoot {
+            background-color: #e91e63 !important;
+            box-shadow: inset 0 0 15px rgba(255, 0, 100, 0.8);
+        }
+
+        /* 골대 표시 */
+        .cell.goal-player { border-left: 8px solid #2196F3; }
+        .cell.goal-enemy { border-right: 8px solid #f44336; }
+
+        /* 유닛 (말) */
+        .unit {
+            position: absolute;
+            width: 80%;
+            height: 80%;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+            z-index: 10;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.4);
+            transition: transform 0.2s;
+        }
+        .unit-player { background-color: #2196F3; border: 3px solid #0d47a1; color: white; }
+        .unit-enemy { background-color: #f44336; border: 3px solid #b71c1c; color: white; }
+        
+        .unit.selected {
+            transform: scale(1.2) translateY(-5px);
+            box-shadow: 0 10px 10px rgba(0,0,0,0.5);
+            border-color: #ffeb3b;
+        }
+
+        /* 축구공 */
+        .ball {
+            position: absolute;
+            bottom: -5px;
+            right: -5px;
+            font-size: 1.5rem;
+            z-index: 20;
+            filter: drop-shadow(0 2px 2px rgba(0,0,0,0.5));
+        }
+
+        /* 주사위 모달 */
+        .dice-modal {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+        }
+
+        .dice-box {
+            font-size: 5rem;
+            width: 120px;
+            height: 120px;
+            background: white;
+            border-radius: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: black;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.5);
+        }
+
+        .shake {
+            animation: shake 0.4s infinite;
+        }
+
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            25% { transform: translate(-3px, 0px) rotate(5deg); }
+            50% { transform: translate(1px, -2px) rotate(-5deg); }
+            75% { transform: translate(-1px, 2px) rotate(3deg); }
+            100% { transform: translate(1px, -1px) rotate(0deg); }
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center h-screen">
+
+    <!-- 상단 UI -->
+    <div class="w-[800px] flex justify-between items-center mb-4 bg-white p-4 rounded-xl shadow-lg border-4 border-gray-200">
+        <div class="text-3xl text-blue-600 font-bold">파란 팀 (1P) <span id="score-player" class="text-4xl text-black ml-2">0</span></div>
+        
+        <div class="flex flex-col items-center">
+            <div id="turn-indicator" class="text-3xl py-2 px-6 rounded-full bg-blue-100 border-2 border-blue-400 text-blue-700 shadow-sm animate-pulse">
+                👉 게임을 시작하세요!
+            </div>
+        </div>
+
+        <div class="text-3xl text-red-600 font-bold"><span id="score-enemy" class="text-4xl text-black mr-2">0</span> 빨간 팀 (2P)</div>
+    </div>
+
+    <!-- 보드게임 판 -->
+    <div id="board" class="board-container">
+        <!-- 자바스크립트로 셀 생성됨 -->
+    </div>
+
+    <!-- 하단 설명 -->
+    <div class="mt-6 text-xl text-gray-800 bg-white bg-opacity-70 px-6 py-3 rounded-full font-bold border-2 border-white shadow-sm">
+        💡 규칙: 상하좌우로 이동하며 상대방 골대 구역에서 슛을 쏘세요! (3칸 이내 아군 클릭시 패스)
+    </div>
+
+    <!-- 시작 모달 (모드 선택) -->
+    <div id="start-modal" class="dice-modal">
+        <div class="bg-white p-8 rounded-3xl border-8 border-green-500 text-center max-w-md w-full mx-4 shadow-2xl">
+            <h2 class="text-5xl font-bold text-gray-800 mb-8">⚽ 다이스 사커</h2>
+            <div class="flex flex-col gap-4">
+                <button onclick="startGame('1p')" class="py-4 px-6 bg-blue-500 hover:bg-blue-600 text-white font-bold rounded-2xl text-2xl transition-all shadow-md">
+                    👤 1인용 (vs 컴퓨터)
+                </button>
+                <button onclick="startGame('2p')" class="py-4 px-6 bg-red-500 hover:bg-red-600 text-white font-bold rounded-2xl text-2xl transition-all shadow-md">
+                    👥 2인용 (친구와 함께)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 주사위 배틀 모달 -->
+    <div id="dice-modal" class="dice-modal hidden">
+        <div class="bg-gray-100 p-8 rounded-3xl border-8 border-gray-400 text-center max-w-2xl w-full mx-4 shadow-2xl">
+            <h2 id="dice-title" class="text-5xl font-bold text-gray-800 mb-8">⚔️ 태클 배틀!</h2>
+            
+            <div class="flex justify-around items-center mb-8">
+                <!-- 파란 팀 주사위 -->
+                <div class="flex flex-col items-center">
+                    <div class="text-2xl text-blue-600 mb-2 font-bold">파란 팀 (1P)</div>
+                    <div id="dice-player" class="dice-box shake">🎲</div>
+                </div>
+
+                <div class="text-6xl font-bold text-gray-400">VS</div>
+
+                <!-- 빨간 팀 주사위 -->
+                <div class="flex flex-col items-center">
+                    <div class="text-2xl text-red-600 mb-2 font-bold">빨간 팀 (2P)</div>
+                    <div id="dice-enemy" class="dice-box shake">🎲</div>
+                </div>
+            </div>
+
+            <div id="dice-result" class="text-4xl font-bold text-blue-600 h-12"></div>
+        </div>
+    </div>
+
+    <!-- 축하 모달 (골인 시) -->
+    <div id="goal-modal" class="dice-modal hidden">
+        <div class="text-center">
+            <div class="text-9xl mb-4 animate-bounce">⚽💨</div>
+            <div id="goal-text" class="text-8xl font-bold text-white" style="text-shadow: 0 0 20px #ffeb3b, 0 0 40px #ffeb3b;">GOAL!!!</div>
+        </div>
+    </div>
+
+<script>
+    // --- 게임 상태 변수 ---
+    const COLS = 7;
+    const ROWS = 5;
+    let turn = 'player'; // 'player' or 'enemy'
+    let gameMode = '1p'; // '1p' or '2p'
+    let selectedUnitIndex = -1;
+    let scorePlayer = 0;
+    let scoreEnemy = 0;
+    
+    // 유닛 데이터
+    let units = [
+        { id: 0, team: 'player', x: 1, y: 1, icon: '👦' },
+        { id: 1, team: 'player', x: 2, y: 2, icon: '👦' },
+        { id: 2, team: 'player', x: 1, y: 3, icon: '👦' },
+        
+        { id: 3, team: 'enemy', x: 5, y: 1, icon: '🤖' },
+        { id: 4, team: 'enemy', x: 4, y: 2, icon: '🤖' },
+        { id: 5, team: 'enemy', x: 5, y: 3, icon: '🤖' },
+    ];
+
+    let ballOwnerId = 1;
+
+    // --- 초기화 및 그리기 ---
+    const boardEl = document.getElementById('board');
+
+    function startGame(mode) {
+        gameMode = mode;
+        document.getElementById('start-modal').classList.add('hidden');
+        initBoard();
+        resetPositions();
+        turn = 'player';
+        updateTurnUI("👉 파란 팀(1P) 차례!", "bg-blue-100", "border-blue-400", "text-blue-700");
+    }
+
+    function initBoard() {
+        boardEl.innerHTML = '';
+        for (let y = 0; y < ROWS; y++) {
+            for (let x = 0; x < COLS; x++) {
+                const cell = document.createElement('div');
+                cell.className = 'cell';
+                cell.id = `cell-${x}-${y}`;
+                
+                if (x === 0 && y >= 1 && y <= 3) cell.classList.add('goal-player');
+                if (x === COLS - 1 && y >= 1 && y <= 3) cell.classList.add('goal-enemy');
+
+                cell.onclick = () => handleCellClick(x, y);
+                boardEl.appendChild(cell);
+            }
+        }
+        renderUnits();
+    }
+
+    function renderUnits() {
+        document.querySelectorAll('.unit, .ball').forEach(el => el.remove());
+        clearHighlights();
+
+        units.forEach((u, index) => {
+            const cell = document.getElementById(`cell-${u.x}-${u.y}`);
+            if(!cell) return;
+
+            const unitEl = document.createElement('div');
+            unitEl.className = `unit ${u.team === 'player' ? 'unit-player' : 'unit-enemy'} ${index === selectedUnitIndex ? 'selected' : ''}`;
+            unitEl.innerHTML = u.icon;
+            
+            if (ballOwnerId === u.id) {
+                const ballEl = document.createElement('div');
+                ballEl.className = 'ball';
+                ballEl.innerText = '⚽';
+                unitEl.appendChild(ballEl);
+            }
+
+            cell.appendChild(unitEl);
+        });
+    }
+
+    function clearHighlights() {
+        document.querySelectorAll('.cell').forEach(cell => {
+            cell.classList.remove('highlight-move', 'highlight-tackle', 'highlight-shoot', 'highlight-pass');
+        });
+    }
+
+    // --- 게임 로직 (조작) ---
+    function handleCellClick(x, y) {
+        // 1P 모드일 때 AI 턴이면 무시
+        if (gameMode === '1p' && turn !== 'player') return;
+
+        const currentTeam = turn; // 'player' or 'enemy'
+        const opponentTeam = turn === 'player' ? 'enemy' : 'player';
+
+        // 1. 유닛 선택 및 패스 검사
+        const clickedUnitIndex = units.findIndex(u => u.x === x && u.y === y);
+        
+        if (clickedUnitIndex !== -1 && units[clickedUnitIndex].team === currentTeam) {
+            // 패스 시도인지 확인
+            if (selectedUnitIndex !== -1 && selectedUnitIndex !== clickedUnitIndex) {
+                const selectedUnit = units[selectedUnitIndex];
+                if (ballOwnerId === selectedUnit.id) {
+                    const dist = Math.abs(selectedUnit.x - x) + Math.abs(selectedUnit.y - y);
+                    if (dist > 0 && dist <= 3) {
+                        ballOwnerId = units[clickedUnitIndex].id; // 패스 성공
+                        endTurn();
+                        return;
+                    }
+                }
+            }
+            
+            // 선택 변경
+            selectedUnitIndex = clickedUnitIndex;
+            showValidMoves(units[selectedUnitIndex]);
+            return;
+        }
+
+        // 2. 행동 실행
+        if (selectedUnitIndex !== -1) {
+            const unit = units[selectedUnitIndex];
+            const dist = Math.abs(unit.x - x) + Math.abs(unit.y - y);
+
+            // 이동 (빈 칸) - 1칸만 이동 가능
+            if (clickedUnitIndex === -1 && dist === 1) {
+                if (x === 0 || x === COLS - 1) return; // 양쪽 골대로는 직접 이동 불가
+                
+                unit.x = x;
+                unit.y = y;
+                endTurn();
+            }
+            // 태클
+            else if (clickedUnitIndex !== -1 && units[clickedUnitIndex].team === opponentTeam && dist === 1) {
+                const enemyUnit = units[clickedUnitIndex];
+                if (ballOwnerId === enemyUnit.id || ballOwnerId === unit.id) {
+                    executeDiceBattle('tackle', unit, enemyUnit);
+                }
+            }
+            // 슛 (파란 팀)
+            else if (currentTeam === 'player' && x === COLS - 1 && y >= 1 && y <= 3 && ballOwnerId === unit.id && unit.x === COLS - 2) {
+                executeDiceBattle('shoot', unit, null);
+            }
+            // 슛 (빨간 팀 - 2P용)
+            else if (currentTeam === 'enemy' && x === 0 && y >= 1 && y <= 3 && ballOwnerId === unit.id && unit.x === 1) {
+                executeDiceBattle('shoot', unit, null);
+            }
+        }
+    }
+
+    function showValidMoves(unit) {
+        renderUnits();
+        const hasBall = (ballOwnerId === unit.id);
+        const currentTeam = unit.team;
+
+        // 상하좌우 검사 (이동 및 태클)
+        const dirs = [[0,1], [0,-1], [1,0], [-1,0]];
+        
+        dirs.forEach(d => {
+            const nx = unit.x + d[0];
+            const ny = unit.y + d[1];
+            if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS) return;
+
+            const targetCell = document.getElementById(`cell-${nx}-${ny}`);
+            const enemyInCell = units.find(u => u.x === nx && u.y === ny && u.team !== currentTeam);
+            const allyInCell = units.find(u => u.x === nx && u.y === ny && u.team === currentTeam);
+
+            // 빈 칸 이동
+            if (!enemyInCell && !allyInCell && nx !== COLS - 1 && nx !== 0) {
+                targetCell.classList.add('highlight-move');
+            }
+            // 태클
+            else if (enemyInCell && (hasBall || ballOwnerId === enemyInCell.id)) {
+                targetCell.classList.add('highlight-tackle');
+            }
+        });
+
+        // 패스
+        if (hasBall) {
+            units.forEach(u => {
+                if (u.team === currentTeam && u.id !== unit.id) {
+                    const dist = Math.abs(u.x - unit.x) + Math.abs(u.y - unit.y);
+                    if (dist <= 3) {
+                        const targetCell = document.getElementById(`cell-${u.x}-${u.y}`);
+                        targetCell.classList.add('highlight-pass');
+                    }
+                }
+            });
+        }
+
+        // 슛
+        if (hasBall) {
+            if (currentTeam === 'player' && unit.x === COLS - 2) {
+                for(let gy = 1; gy <= 3; gy++) {
+                    document.getElementById(`cell-${COLS-1}-${gy}`).classList.add('highlight-shoot');
+                }
+            } else if (currentTeam === 'enemy' && unit.x === 1) {
+                for(let gy = 1; gy <= 3; gy++) {
+                    document.getElementById(`cell-0-${gy}`).classList.add('highlight-shoot');
+                }
+            }
+        }
+    }
+
+    function endTurn() {
+        selectedUnitIndex = -1;
+        renderUnits();
+        
+        if (turn === 'player') {
+            turn = 'enemy';
+            if (gameMode === '1p') {
+                updateTurnUI("🤖 컴퓨터 차례...", "bg-red-100", "border-red-400", "text-red-700");
+                setTimeout(enemyTurn, 1000);
+            } else {
+                updateTurnUI("👉 빨간 팀(2P) 차례!", "bg-red-100", "border-red-400", "text-red-700");
+            }
+        } else {
+            turn = 'player';
+            updateTurnUI("👉 파란 팀(1P) 차례!", "bg-blue-100", "border-blue-400", "text-blue-700");
+        }
+    }
+
+    function updateTurnUI(text, bg, border, color) {
+        const ind = document.getElementById('turn-indicator');
+        ind.innerText = text;
+        ind.className = `text-3xl py-2 px-6 rounded-full border-2 shadow-sm animate-pulse ${bg} ${border} ${color}`;
+    }
+
+    // --- 주사위 배틀 ---
+    function executeDiceBattle(type, attacker, defender) {
+        const modal = document.getElementById('dice-modal');
+        const titleEl = document.getElementById('dice-title');
+        const pDiceEl = document.getElementById('dice-player');
+        const eDiceEl = document.getElementById('dice-enemy');
+        const resultEl = document.getElementById('dice-result');
+
+        modal.classList.remove('hidden');
+        pDiceEl.classList.add('shake');
+        eDiceEl.classList.add('shake');
+        resultEl.innerText = '';
+        
+        if (type === 'tackle') titleEl.innerText = "⚔️ 태클 배틀!";
+        if (type === 'shoot') titleEl.innerText = "🥅 슛팅 배틀!";
+
+        let rollInterval = setInterval(() => {
+            pDiceEl.innerText = Math.floor(Math.random() * 6) + 1;
+            eDiceEl.innerText = Math.floor(Math.random() * 6) + 1;
+        }, 50);
+
+        setTimeout(() => {
+            clearInterval(rollInterval);
+            pDiceEl.classList.remove('shake');
+            eDiceEl.classList.remove('shake');
+
+            let pRoll = Math.floor(Math.random() * 6) + 1;
+            let eRoll = Math.floor(Math.random() * 6) + 1;
+            
+            // 슛 가산점 (공격자가 조금 더 유리)
+            if(type === 'shoot' && turn === 'player' && pRoll < 6) pRoll += 1;
+            if(type === 'shoot' && turn === 'enemy' && eRoll < 6) eRoll += 1;
+
+            pDiceEl.innerText = pRoll;
+            eDiceEl.innerText = eRoll;
+
+            // 판정 (동점이면 공격자 승리)
+            let playerWins = pRoll >= eRoll; 
+            if (turn === 'enemy') { 
+                playerWins = pRoll > eRoll; 
+            }
+
+            if (playerWins) {
+                resultEl.innerText = "파란 팀 승리! 🔵";
+                resultEl.className = "text-4xl font-bold text-blue-600 h-12";
+                if(type === 'tackle') ballOwnerId = turn === 'player' ? attacker.id : defender.id;
+                if(type === 'shoot' && turn === 'player') triggerGoal(true);
+            } else {
+                resultEl.innerText = "빨간 팀 승리! 🔴";
+                resultEl.className = "text-4xl font-bold text-red-600 h-12";
+                if(type === 'tackle') ballOwnerId = turn === 'player' ? defender.id : attacker.id;
+                if(type === 'shoot' && turn === 'enemy') triggerGoal(false);
+            }
+
+            setTimeout(() => {
+                modal.classList.add('hidden');
+                if (type === 'tackle' || (type === 'shoot' && !playerWins && turn === 'player') || (type === 'shoot' && playerWins && turn === 'enemy')) {
+                    endTurn(); 
+                }
+            }, 2000);
+
+        }, 1500);
+    }
+
+    // --- 골 득점 및 리셋 ---
+    function triggerGoal(isPlayer) {
+        const modal = document.getElementById('goal-modal');
+        const text = document.getElementById('goal-text');
+        
+        modal.classList.remove('hidden');
+        if (isPlayer) {
+            scorePlayer++;
+            document.getElementById('score-player').innerText = scorePlayer;
+            text.innerText = "GOAL!!! 파란 팀 득점!";
+            text.style.color = "#2196F3";
+        } else {
+            scoreEnemy++;
+            document.getElementById('score-enemy').innerText = scoreEnemy;
+            text.innerText = "GOAL!!! 빨간 팀 득점!";
+            text.style.color = "#f44336";
+        }
+
+        setTimeout(() => {
+            modal.classList.add('hidden');
+            resetPositions();
+            endTurn();
+        }, 3000);
+    }
+
+    function resetPositions() {
+        units[0] = { id: 0, team: 'player', x: 1, y: 1, icon: '👦' };
+        units[1] = { id: 1, team: 'player', x: 2, y: 2, icon: '👦' };
+        units[2] = { id: 2, team: 'player', x: 1, y: 3, icon: '👦' };
+        
+        units[3] = { id: 3, team: 'enemy', x: 5, y: 1, icon: '🤖' };
+        units[4] = { id: 4, team: 'enemy', x: 4, y: 2, icon: '🤖' };
+        units[5] = { id: 5, team: 'enemy', x: 5, y: 3, icon: '🤖' };
+        
+        ballOwnerId = (turn === 'player') ? 4 : 1; 
+        renderUnits();
+    }
+
+    // --- 인공지능 (1P 모드용) ---
+    function enemyTurn() {
+        if(turn !== 'enemy' || gameMode !== '1p') return;
+
+        const ballCarrier = units.find(u => u.id === ballOwnerId && u.team === 'enemy');
+        
+        if (ballCarrier) {
+            if (ballCarrier.x === 1) {
+                executeDiceBattle('shoot', ballCarrier, null);
+                return;
+            }
+
+            if (tryMove(ballCarrier, ballCarrier.x - 1, ballCarrier.y)) return;
+            if (tryMove(ballCarrier, ballCarrier.x, ballCarrier.y + 1)) return;
+            if (tryMove(ballCarrier, ballCarrier.x, ballCarrier.y - 1)) return;
+        } 
+        else {
+            const target = units.find(u => u.id === ballOwnerId);
+            const activeEnemy = units.find(u => u.team === 'enemy'); 
+            
+            if (target && activeEnemy) {
+                const dx = target.x - activeEnemy.x;
+                const dy = target.y - activeEnemy.y;
+
+                if (Math.abs(dx) + Math.abs(dy) === 1) {
+                    executeDiceBattle('tackle', activeEnemy, target);
+                    return;
+                }
+
+                if (Math.abs(dx) > Math.abs(dy)) {
+                    if(tryMove(activeEnemy, activeEnemy.x + Math.sign(dx), activeEnemy.y)) return;
+                } else {
+                    if(tryMove(activeEnemy, activeEnemy.x, activeEnemy.y + Math.sign(dy))) return;
+                }
+            }
+        }
+        
+        endTurn();
+    }
+
+    function tryMove(unit, nx, ny) {
+        if (nx < 1 || nx >= COLS || ny < 0 || ny >= ROWS) return false; 
+        if (units.some(u => u.x === nx && u.y === ny)) return false; 
+        
+        unit.x = nx;
+        unit.y = ny;
+        endTurn();
+        return true;
+    }
+
+    // 초기 화면 그리기 (게임 시작 대기)
+    initBoard();
+
+</script>
+</body>
+</html>
